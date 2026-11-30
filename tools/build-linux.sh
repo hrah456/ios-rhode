@@ -4,7 +4,7 @@ set -euo pipefail
 DXB_SHA=663906528d1cd5ea8fde7de6f16de73db9511549
 KDK_MANIFEST_URL=${KDK_MANIFEST_URL:-https://raw.githubusercontent.com/dortania/KdkSupportPkg/gh-pages/manifest.json}
 MACOS_VERSION=${MACOS_VERSION:-13.5}
-KDK_NAME=${KDK_NAME:-"Kernel Debug Kit 13.5 build 22G74"}
+KDK_NAME=${KDK_NAME:-}
 ROOT=${XNU_BUILD_DIR:-"$HOME/topaz-xnu-build"}
 
 usage() {
@@ -46,14 +46,20 @@ check_kdk() {
 }
 
 download_kdk() {
-	local work manifest_url pkg_dir payload_dir dmg pkg url
+	local work manifest manifest_url pkg_dir payload_dir dmg pkg url
 	for tool in curl jq 7z xar cpio; do
 		command -v "$tool" >/dev/null 2>&1 || die "required tool not found: $tool"
 	done
 
-	work=$ROOT/kdk-download
+	mkdir -p "$ROOT"
+	if [[ -z $KDK_NAME ]]; then
+		case $MACOS_VERSION in
+			13.5) KDK_NAME='Kernel Debug Kit 13.5 build 22G74' ;;
+			*) die "set KDK_NAME to the matching KDK for MACOS_VERSION=$MACOS_VERSION" ;;
+		esac
+	fi
+	work=$(mktemp -d "$ROOT/kdk-download.XXXXXX")
 	manifest_url=$KDK_MANIFEST_URL
-	mkdir -p "$work"
 	manifest=$work/manifest.json
 	dmg=$work/KDK.dmg
 	curl --fail --location --silent --show-error "$manifest_url" -o "$manifest"
@@ -65,7 +71,6 @@ download_kdk() {
 	printf 'Downloading %s\n' "$KDK_NAME"
 	curl --fail --location --show-error --output "$dmg" "$url"
 
-	rm -rf "$work/dmg" "$work/pkg" "$work/payload"
 	mkdir -p "$work/dmg" "$work/pkg" "$work/payload"
 	7z x -y "-o$work/dmg" "$dmg" >/dev/null
 	pkg=$(find "$work/dmg" -type f -name '*.pkg' -print -quit)
@@ -81,12 +86,15 @@ download_kdk() {
 		(cd "$payload_dir" && cpio -idm --quiet < "$pkg_dir/Payload")
 	fi
 	KDKROOT=$payload_dir
-	export KDKROOT
 	check_kdk
+	[[ ! -e $ROOT/kdk ]] || die "$ROOT/kdk already exists; set KDKROOT or move it aside"
+	mv "$payload_dir" "$ROOT/kdk"
+	KDKROOT=$ROOT/kdk
+	rm -rf "$work"
 }
 
 main() {
-	local mode=prepare
+	local mode=build
 	case ${1:-} in
 		'')
 			;;
@@ -107,6 +115,8 @@ main() {
 	esac
 	[[ $# -le 1 ]] || die 'expected at most one argument'
 
+	[[ $mode != build ]] ||
+		die 'the upstream XNU build is macOS-only; use --prepare-only to fetch/check Linux-side inputs'
 	check_sdk
 	if [[ -z ${KDKROOT:-} ]]; then
 		[[ $mode != check ]] || die 'KDKROOT is unset (use --prepare-only to download it)'
@@ -117,9 +127,7 @@ main() {
 
 	printf 'SDKROOT=%s\nKDKROOT=%s\n' "$SDKROOT" "$KDKROOT"
 	[[ $mode == check ]] && return 0
-	printf '%s\n' \
-		'Inputs are ready. The upstream build itself requires Apple Xcode tools and is not supported natively on Linux.' >&2
-	return 2
+	printf 'Linux build inputs are prepared; see the Linux limitation in tools/build-linux.sh --help.\n'
 }
 
 main "$@"
