@@ -1,16 +1,34 @@
 # Active handoff
 
-- The XNU workflow is `.github/workflows/xnu.yml`; it builds on macOS 14 with
-  Xcode 15.x and the pinned `blacktop/darwin-xnu-build` revision
-  `663906528d1cd5ea8fde7de6f16de73db9511549`.
-- The upstream script downloads the KDK from Dortania's manifest, while the
-  SDK comes from `xcrun --sdk macosx --show-sdk-path` in Xcode.
-- `tools/build-linux.sh` currently prepares/checks these inputs only. The
-  upstream build itself requires `xcodebuild`, `xcrun`, `hdiutil`, `mig`, and
-  Apple's CTF tools; a native Linux kernel build was not performed.
-- Implementation commit: `74906488cc19ed17bd2cb7a15f262297b191fc21`.
-- Verification: `bash -n tools/build-linux.sh tools/test-build-linux.sh`,
-  `bash tools/test-build-linux.sh`, and `git diff --check` passed, including
-  mocked KDK download and extraction. No CI run or device boot was performed.
-- Next step for a true Linux build: port or provide replacements for the
-  Apple-only build tools, or run the build on a macOS host.
+- The macOS workflow is `.github/workflows/xnu.yml`: it builds XNU 8796 for
+  `MACHINE_CONFIG=SWEET`, with the 13.5 KDK and `DEVELOPMENT` by default.
+- `tools/build-linux.sh` now has a Linux build path using UniXNU commit
+  `47657585ad2b357de7d544e7bd94057d0cef6c13`. It fetches the matching KDK
+  through the Dortania manifest, stages the project's pinned sources, applies
+  the XNU patch series, adapts UniXNU's baseline runner for SWEET, iOS 16, and
+  Cortex-A53, builds/installs the kernel, and packages the kernel and compile
+  tree.
+- UniXNU's `scripts/linux/setup-toolchain.py` is the selected toolchain
+  installer. It is not run implicitly: `--install-toolchain` is explicit
+  because it may install host packages and writes shims under `/usr/bin`.
+  `--check-only` does not fetch files; `--prepare-only` fetches source/KDK.
+- Observed compatibility on a fresh XNU `xnu-8796.141.3`
+  (`1b191cb58250d0705d8a51287127505aa4bc0789`): project staging succeeded;
+  all 202 patches applied, none skipped; UniXNU Linux source preparation then
+  applied its three expected source adjustments; header preparation verified
+  source hashes and restored zero omitted headers.
+- Verification for the integration: `bash -n tools/build-linux.sh
+  tools/test-build-linux.sh`, `bash tools/test-build-linux.sh`, and
+  `git diff --check` pass. The preflight also passed against the pinned
+  UniXNU checkout with fixture KDK/toolchain paths. The live Dortania manifest
+  resolves `Kernel Debug Kit 13.5 build 22G74` to the expected 22G74 release.
+- Not verified: actual KDK download, UniXNU toolchain installation, full Linux
+  kernel build, GitHub Actions run, or device boot. The locally adapted
+  UniXNU runner is not claimed to produce a working kernel until a full build
+  confirms it.
+- Earlier commits: `74906488cc19ed17bd2cb7a15f262297b191fc21` (initial Linux
+  input helper) and `084d26a` (handoff notes). The current integration changes
+  are committed as `98e0017e08bb74e6c6385d88239f8e7f2841d2bf`.
+- Next: commit the integration changes; once a Linux host has the UniXNU
+  toolchain and KDK available, run the full build and record the exact kernel
+  output and any remaining build errors here.
