@@ -120,7 +120,7 @@ check_kdk() {
 
 download_kdk() {
 	local work manifest pkg_dir payload_dir dmg pkg url tool
-	for tool in curl jq 7z xar cpio gzip find mktemp; do
+	for tool in curl jq 7z cpio gzip find mktemp; do
 		command -v "$tool" >/dev/null 2>&1 || die "required tool not found: $tool"
 	done
 	if [[ -z $KDK_NAME ]]; then
@@ -146,7 +146,7 @@ download_kdk() {
 	pkg=$(find "$work/dmg" -type f -name '*.pkg' -print -quit)
 	[[ -n $pkg ]] || die 'could not find a .pkg in the downloaded KDK disk image'
 	pkg_dir=$work/pkg
-	xar -xf "$pkg" -C "$pkg_dir"
+	7z x -y "-o$pkg_dir" "$pkg" >/dev/null
 	[[ -f $pkg_dir/Payload ]] || die 'KDK package has no Payload archive'
 
 	payload_dir=$work/payload

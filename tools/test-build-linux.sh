@@ -50,22 +50,19 @@ EOF
 cat >"$TMP/fake-bin/7z" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+input=
 for arg; do
-	case $arg in -o*) out=${arg#-o} ;; esac
-done
-mkdir -p "$out"
-: >"$out/KernelDebugKit.pkg"
-EOF
-cat >"$TMP/fake-bin/xar" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-while (($#)); do
-	case $1 in
-		-C) out=$2; shift 2 ;;
-		*) shift ;;
+	case $arg in
+		-o*) out=${arg#-o} ;;
+		*.dmg|*.pkg) input=$arg ;;
 	esac
 done
-printf 'payload\n' | gzip -c >"$out/Payload"
+mkdir -p "$out"
+if [[ $input == *.pkg ]]; then
+	printf 'payload\n' | gzip -c >"$out/Payload"
+else
+	: >"$out/KernelDebugKit.pkg"
+fi
 EOF
 cat >"$TMP/fake-bin/cpio" <<'EOF'
 #!/usr/bin/env bash
