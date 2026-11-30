@@ -52,6 +52,7 @@ SOFTWARE.
 
 ## Others
 
-- **ios-sweet** (dipa-studio): the XNU port this tree is built on.
+- **ios-topaz** (MakrSas): the XNU port this tree is built on.
+- **ios-sweet** (dipa-studio): the XNU port ios-topaz is built on.
 - **Mesa / freedreno**: the OpenGL ES driver for the Adreno.
 - **blacktop/darwin-xnu-build**: the XNU build scripts.

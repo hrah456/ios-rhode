@@ -507,7 +507,6 @@ void shim_main(uint64_t dtb)
 
 	/* An xnu payload in the ramdisk means: boot it (MMU stays off). */
 	stage = "loader";
-	con_clear(RED);
 	con_str("SHIM", "sweet milestone 4: xnu loader");
 	/* topaz: xnu needs the 16K granule (TGran16 != 0); Cortex-A53 may lack it */
 	uint64_t mmfr0 = rsr("id_aa64mmfr0_el1");
@@ -547,12 +546,6 @@ void shim_main(uint64_t dtb)
 
 	stage = "mmu enable";
 	int rc = mmu_enable(&mi);
-
-	stage = "fill on";
-	uint64_t fill_on = rc ? 0 : ticks_fill(RED);
-	uint64_t mem_on = rc ? 0 : ticks_mem();
-	if (rc)
-		con_clear(RED);
 
 	con_str("SHIM", "sweet milestone 3");
 	con_skip();
