@@ -8,6 +8,7 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/fixture/scripts/linux"
 for path in \
 	scripts/build-xnu-4k-baseline.sh \
+	scripts/extract-kdk-support.py \
 	scripts/prepare-xnu-source.py \
 	scripts/linux/prepare-xnu.py \
 	scripts/linux/TargetConditionals.h \
@@ -16,6 +17,16 @@ for path in \
 	mkdir -p "$TMP/fixture/$(dirname "$path")"
 	printf 'fixture\n' >"$TMP/fixture/$path"
 done
+cat >"$TMP/fixture/scripts/extract-kdk-support.py" <<'EOF'
+import pathlib
+import sys
+
+assert sys.argv[1:3] == ['-', '--include']
+assert sys.argv[3] == '*'
+assert sys.stdin.buffer.read() == b'fixture pbzx\n'
+output = pathlib.Path(sys.argv[5])
+(output / 'System/Library/KernelSupport').mkdir(parents=True)
+EOF
 git -C "$TMP/fixture" init -q
 git -C "$TMP/fixture" config user.email test@example.invalid
 git -C "$TMP/fixture" config user.name test
@@ -24,7 +35,6 @@ git -C "$TMP/fixture" commit -qm fixture
 FIXTURE_COMMIT=$(git -C "$TMP/fixture" rev-parse HEAD)
 
 mkdir -p "$TMP/kdk/System/Library/KernelSupport"
-mkdir -p "$TMP/kdk/System/Library/Frameworks/Kernel.framework"
 mkdir -p "$TMP/fake-bin"
 cat >"$TMP/manifest.json" <<'EOF'
 [{"name":"Kernel Debug Kit 13.5 build 22G74","url":"https://fixture.test/KDK.dmg"}]
@@ -50,25 +60,21 @@ EOF
 cat >"$TMP/fake-bin/7z" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-input=
 for arg; do
 	case $arg in
 		-o*) out=${arg#-o} ;;
-		*.dmg|*.pkg) input=$arg ;;
+		*.dmg) input=$arg ;;
 	esac
 done
 mkdir -p "$out"
-if [[ $input == *.pkg ]]; then
-	printf 'payload\n' | gzip -c >"$out/Payload"
-else
-	: >"$out/KernelDebugKit.pkg"
-fi
+mkdir -p "$out/Kernel Debug Kit"
+: >"$out/Kernel Debug Kit/KernelDebugKit.pkg"
 EOF
-cat >"$TMP/fake-bin/cpio" <<'EOF'
+cat >"$TMP/fake-bin/bsdtar" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-mkdir -p System/Library/KernelSupport \
-	System/Library/Frameworks/Kernel.framework
+[[ $1 == -xOf && $3 == KDK.pkg/Payload ]]
+printf 'fixture pbzx\n'
 EOF
 chmod +x "$TMP/fake-bin/"*
 

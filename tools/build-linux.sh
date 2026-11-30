@@ -101,6 +101,7 @@ ensure_unixnu() {
 
 	for path in \
 		scripts/build-xnu-4k-baseline.sh \
+		scripts/extract-kdk-support.py \
 		scripts/linux/prepare-xnu.py \
 		scripts/linux/TargetConditionals.h \
 		scripts/linux/setup-toolchain.py \
@@ -114,13 +115,11 @@ check_kdk() {
 	[[ -n ${KDKROOT:-} ]] || die 'KDKROOT is unset'
 	[[ -d $KDKROOT/System/Library/KernelSupport ]] ||
 		die "KDKROOT does not contain System/Library/KernelSupport: $KDKROOT"
-	[[ -d $KDKROOT/System/Library/Frameworks/Kernel.framework ]] ||
-		die "KDKROOT does not contain System/Library/Frameworks/Kernel.framework: $KDKROOT"
 }
 
 download_kdk() {
-	local work manifest pkg_dir payload_dir dmg pkg url tool
-	for tool in curl jq 7z cpio gzip find mktemp; do
+	local work manifest payload_dir dmg pkg url tool
+	for tool in curl jq 7z bsdtar find mktemp; do
 		command -v "$tool" >/dev/null 2>&1 || die "required tool not found: $tool"
 	done
 	if [[ -z $KDK_NAME ]]; then
@@ -141,20 +140,15 @@ download_kdk() {
 
 	printf 'Downloading %s\n' "$KDK_NAME"
 	curl --fail --location --show-error --output "$dmg" "$url"
-	mkdir -p "$work/dmg" "$work/pkg" "$work/payload"
+	mkdir -p "$work/dmg" "$work/payload"
 	7z x -y "-o$work/dmg" "$dmg" >/dev/null
 	pkg=$(find "$work/dmg" -type f -name '*.pkg' -print -quit)
 	[[ -n $pkg ]] || die 'could not find a .pkg in the downloaded KDK disk image'
-	pkg_dir=$work/pkg
-	7z x -y "-o$pkg_dir" "$pkg" >/dev/null
-	[[ -f $pkg_dir/Payload ]] || die 'KDK package has no Payload archive'
 
 	payload_dir=$work/payload
-	if gzip -t "$pkg_dir/Payload" >/dev/null 2>&1; then
-		gzip -dc "$pkg_dir/Payload" | (cd "$payload_dir" && cpio -idm --quiet)
-	else
-		(cd "$payload_dir" && cpio -idm --quiet < "$pkg_dir/Payload")
-	fi
+	bsdtar -xOf "$pkg" KDK.pkg/Payload |
+		python3 "$UNIXNU_DIR/scripts/extract-kdk-support.py" - \
+			--include '*' --output "$payload_dir"
 	KDKROOT=$payload_dir
 	check_kdk
 	[[ ! -e $ROOT/kdk ]] || die "$ROOT/kdk already exists; set KDKROOT or move it aside"
@@ -300,6 +294,20 @@ PY
 		patch_count=$((patch_count + 1))
 	done
 	(( patch_count > 0 )) || die "no project XNU patches found under $PROJECT_ROOT/xnu/patches"
+	cp "$xnu_work/EXTERNAL_HEADERS/Availability.h" \
+		"$xnu_work/EXTERNAL_HEADERS/AvailabilityInternal.h" "$fakeroot/usr/include/"
+	python3 - "$fakeroot/usr/include/Availability.h" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text()
+marker = '#define __API_AVAILABLE(...)'
+if text.count(marker) != 1:
+    raise SystemExit(f'unexpected Availability.h from XNU: {path}')
+text = text.replace(marker, '#ifndef __SPI_AVAILABLE\n#define __SPI_AVAILABLE(...)\n#endif\n\n' + marker)
+path.write_text(text)
+PY
 	printf 'Applied %d project patches to %s\n' "$patch_count" "$xnu_tag"
 
 	local runner=$repo/scripts/build-xnu-sweet-linux.sh
