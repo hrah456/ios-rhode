@@ -29,6 +29,13 @@
 - Earlier commits: `74906488cc19ed17bd2cb7a15f262297b191fc21` (initial Linux
   input helper) and `084d26a` (handoff notes). The current integration changes
   are committed as `98e0017e08bb74e6c6385d88239f8e7f2841d2bf`.
-- Next: commit the integration changes; once a Linux host has the UniXNU
-  toolchain and KDK available, run the full build and record the exact kernel
-  output and any remaining build errors here.
+- KDK extraction follow-up: commit `321df25fadae5907b94fcd449b5a47b7582e65df`
+  uses Ubuntu's 7-Zip XAR support instead of requiring a separate `xar` binary.
+- Active build attempt (2026-11-30): Ubuntu 24.04 x86_64, `JOBS=2`. The first
+  installer pass stopped at a `tcsh` `/etc/csh.login` conffile prompt; it was
+  recovered by preserving the existing config with
+  `dpkg --configure -a --force-confold`. The second `--install-toolchain` run
+  is active in Bash shell session `91`, compiling UniXNU's LLVM toolchain
+  (730/3136 Ninja steps observed; no KDK download or kernel compile yet).
+- Next: wait for that build process, resolve any toolchain/KDK/kernel failures,
+  and record the exact kernel artifact and checksum if produced.
